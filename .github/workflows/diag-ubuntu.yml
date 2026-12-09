@@ -1,0 +1,8 @@
+name: diag-ubuntu
+on:
+  workflow_dispatch
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello && uname -a
