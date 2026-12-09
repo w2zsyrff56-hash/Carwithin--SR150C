@@ -1,0 +1,50 @@
+# 在 GitHub 的 macOS runner 上构建未签名 IPA（无需自己持有 Mac）。
+# 用法：
+#  1. 把本源码（含 SR150C 补丁）推到你自己的 GitHub 仓库；
+#  2. 在仓库 Settings → Secrets and variables → Actions 配置三个 Base64 密钥
+#     （值为对应身份文件的 base64，可用 `base64 -i certificate.p7b` 生成）：
+#       IDENTITY_P7B_B64 / IDENTITY_LEAF_B64 / IDENTITY_X963_B64
+#  3. Actions → "Build SR150C IPA" → Run workflow；完成后在产物里下载 IPA。
+# 注意：公开仓库不要提交身份私钥；身份材料只走 Secrets。
+name: Build SR150C IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore MFi identity from secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p App/BundledIdentity
+          if [[ -n "${IDENTITY_P7B_B64:-}" ]]; then
+            echo "$IDENTITY_P7B_B64" | base64 -d > App/BundledIdentity/certificate.p7b
+            echo "$IDENTITY_LEAF_B64"  | base64 -d > App/BundledIdentity/leaf.cer
+            echo "$IDENTITY_X963_B64"  | base64 -d > App/BundledIdentity/private.x963
+            echo "身份材料已从 Secrets 恢复。"
+          else
+            echo "::warning::未配置身份 Secrets，构建可完成但实车 CarPlay 身份握手会失败。"
+          fi
+        env:
+          IDENTITY_P7B_B64: ${{ secrets.IDENTITY_P7B_B64 }}
+          IDENTITY_LEAF_B64: ${{ secrets.IDENTITY_LEAF_B64 }}
+          IDENTITY_X963_B64: ${{ secrets.IDENTITY_X963_B64 }}
+
+      - name: Build unsigned IPA
+        run: bash Tools/build_ipa.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-SR150C-ipa
+          path: build/ipa/CarWithin-SR150C.ipa
+          retention-days: 14
