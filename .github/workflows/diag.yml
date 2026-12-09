@@ -1,0 +1,8 @@
+name: diag
+on:
+  workflow_dispatch
+jobs:
+  diag:
+    runs-on: macos-14
+    steps:
+      - run: echo hello && uname -a && sw_vers
